@@ -23,7 +23,19 @@ inputs:
     required: false
     default: 'false'
   SENTRY_AUTH_TOKEN:
-    description: 'Sentry auth token, passed as build-arg to the runner build (source-map upload). Empty = no upload.'
+    description: 'Sentry auth token for the runner build (source-map upload), as build-arg and as BuildKit secret sentry_auth_token. Empty = no upload.'
+    required: false
+    default: ''
+  NPM_TOKEN:
+    description: 'Token for npm.pkg.github.com, mounted as BuildKit secret npm_token. Empty = PAT.'
+    required: false
+    default: ''
+  DEPS_APP_ID:
+    description: 'App ID of the read-only GitHub App for git dependencies. Set = its installation token is mounted as BuildKit secret gh_token instead of the PAT.'
+    required: false
+    default: ''
+  DEPS_APP_PRIVATE_KEY:
+    description: 'Private key of the GitHub App in DEPS_APP_ID'
     required: false
     default: ''
   WORKING_DIRECTORY:
@@ -64,6 +76,17 @@ runs:
   steps:
     - name: Checkout code
       uses: actions/checkout@v6
+
+    # Short-lived token for private git dependencies (github:entrecode/...),
+    # read-only and limited to the repos the app is installed on.
+    - name: Create token for git dependencies
+      if: inputs.DEPS_APP_ID != ''
+      id: deps-token
+      uses: actions/create-github-app-token@v2
+      with:
+        app-id: ${{ inputs.DEPS_APP_ID }}
+        private-key: ${{ inputs.DEPS_APP_PRIVATE_KEY }}
+        owner: entrecode
 
     # - name: Check COPY . . in Dockerfile
     #   run: |
@@ -283,8 +306,13 @@ runs:
           ${{ env.CACHE_FROM_TESTER }}
           ${{ env.CACHE_FROM_RUNNER }}
         cache-to: ${{ env.CACHE_TO_TESTER }}
+        # PAT as build-arg stays until no Dockerfile reads ARG PAT any more.
+        # New Dockerfiles use the secrets: RUN --mount=type=secret,id=npm_token
         build-args: |
           PAT=${{ inputs.PAT }}
+        secrets: |
+          npm_token=${{ inputs.NPM_TOKEN || inputs.PAT }}
+          gh_token=${{ steps.deps-token.outputs.token || inputs.PAT }}
 
     - name: Test
       if: inputs.ACTION_ENABLE_TESTING == 'true'
@@ -332,6 +360,10 @@ runs:
           PAT=${{ inputs.PAT }}
           BUILD_TASK=${{ inputs.OVERWRITE_BUILD_TASK != 'false' && inputs.OVERWRITE_BUILD_TASK || env.BUILD_TASK }}
           SENTRY_AUTH_TOKEN=${{ inputs.SENTRY_AUTH_TOKEN }}
+        secrets: |
+          npm_token=${{ inputs.NPM_TOKEN || inputs.PAT }}
+          gh_token=${{ steps.deps-token.outputs.token || inputs.PAT }}
+          ${{ inputs.SENTRY_AUTH_TOKEN != '' && format('sentry_auth_token={0}', inputs.SENTRY_AUTH_TOKEN) || '' }}
 
     - name: Promote build cache
       if: ${{ runner.environment == 'self-hosted' }}
