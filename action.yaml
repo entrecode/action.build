@@ -3,8 +3,9 @@ description: 'build and push to ghcr'
 
 inputs:
   PAT:
-    description: 'PAT from repo'
-    required: true
+    description: 'Deprecated and ignored. Kept so that old workflows do not warn about an unexpected input.'
+    required: false
+    default: ''
   NAMESPACE:
     description: 'Namespace'
     required: true
@@ -27,11 +28,11 @@ inputs:
     required: false
     default: ''
   NPM_TOKEN:
-    description: 'Token for npm.pkg.github.com, mounted as BuildKit secret npm_token. Empty = PAT.'
+    description: 'Token for npm.pkg.github.com, mounted as BuildKit secret npm_token. Empty = GITHUB_TOKEN (the package must grant the repo Actions access).'
     required: false
     default: ''
   DEPS_APP_ID:
-    description: 'App ID of the read-only GitHub App for git dependencies. Set = its installation token is mounted as BuildKit secret gh_token instead of the PAT.'
+    description: 'App ID of the read-only GitHub App for git dependencies. Set = its installation token is mounted as BuildKit secret gh_token.'
     required: false
     default: ''
   DEPS_APP_PRIVATE_KEY:
@@ -87,6 +88,16 @@ runs:
         app-id: ${{ inputs.DEPS_APP_ID }}
         private-key: ${{ inputs.DEPS_APP_PRIVATE_KEY }}
         owner: entrecode
+
+    # The PAT is gone. A Dockerfile that still declares it would build without
+    # the token and fail later with an unclear npm/git error.
+    - name: Check Dockerfile for ARG PAT
+      run: |
+        if grep -qE '^[[:space:]]*ARG[[:space:]]+PAT([[:space:]=]|$)' "${{ inputs.DOCKERFILE }}"; then
+          echo "::error file=${{ inputs.DOCKERFILE }}::ARG PAT is no longer supported. Read tokens with RUN --mount=type=secret,id=npm_token / id=gh_token (ec.infrastructure: docs/developer-guide/migrating-dockerfiles-off-pat.md)."
+          exit 1
+        fi
+      shell: bash
 
     # - name: Check COPY . . in Dockerfile
     #   run: |
@@ -289,8 +300,8 @@ runs:
       if: inputs.ACTION_ENABLE_TESTING == 'true'
       id: tester
       uses: docker/build-push-action@v7
-      # Build records contain the build args unmasked (PAT), and every reader
-      # of the repo can download them. Off until no secret is a build arg.
+      # Build records contain the build args unmasked (SENTRY_AUTH_TOKEN), and every
+      # reader of the repo can download them. Off until no secret is a build arg.
       env:
         DOCKER_BUILD_RECORD_UPLOAD: false
         DOCKER_BUILD_SUMMARY: false
@@ -306,13 +317,11 @@ runs:
           ${{ env.CACHE_FROM_TESTER }}
           ${{ env.CACHE_FROM_RUNNER }}
         cache-to: ${{ env.CACHE_TO_TESTER }}
-        # PAT as build-arg stays until no Dockerfile reads ARG PAT any more.
-        # New Dockerfiles use the secrets: RUN --mount=type=secret,id=npm_token
-        build-args: |
-          PAT=${{ inputs.PAT }}
+        # Dockerfiles read the tokens with RUN --mount=type=secret,id=npm_token.
+        # gh_token only exists when DEPS_APP_ID is set (empty lines are skipped).
         secrets: |
-          npm_token=${{ inputs.NPM_TOKEN || inputs.PAT }}
-          gh_token=${{ steps.deps-token.outputs.token || inputs.PAT }}
+          npm_token=${{ inputs.NPM_TOKEN || inputs.GITHUB_TOKEN }}
+          ${{ steps.deps-token.outputs.token != '' && format('gh_token={0}', steps.deps-token.outputs.token) || '' }}
 
     - name: Test
       if: inputs.ACTION_ENABLE_TESTING == 'true'
@@ -339,8 +348,8 @@ runs:
 
     - name: Build and push
       uses: docker/build-push-action@v7
-      # Build records contain the build args unmasked (PAT), and every reader
-      # of the repo can download them. Off until no secret is a build arg.
+      # Build records contain the build args unmasked (SENTRY_AUTH_TOKEN), and every
+      # reader of the repo can download them. Off until no secret is a build arg.
       env:
         DOCKER_BUILD_RECORD_UPLOAD: false
         DOCKER_BUILD_SUMMARY: false
@@ -357,12 +366,11 @@ runs:
           ${{ env.CACHE_FROM_RUNNER }}
         cache-to: ${{ env.CACHE_TO_RUNNER }}
         build-args: |
-          PAT=${{ inputs.PAT }}
           BUILD_TASK=${{ inputs.OVERWRITE_BUILD_TASK != 'false' && inputs.OVERWRITE_BUILD_TASK || env.BUILD_TASK }}
           SENTRY_AUTH_TOKEN=${{ inputs.SENTRY_AUTH_TOKEN }}
         secrets: |
-          npm_token=${{ inputs.NPM_TOKEN || inputs.PAT }}
-          gh_token=${{ steps.deps-token.outputs.token || inputs.PAT }}
+          npm_token=${{ inputs.NPM_TOKEN || inputs.GITHUB_TOKEN }}
+          ${{ steps.deps-token.outputs.token != '' && format('gh_token={0}', steps.deps-token.outputs.token) || '' }}
           ${{ inputs.SENTRY_AUTH_TOKEN != '' && format('sentry_auth_token={0}', inputs.SENTRY_AUTH_TOKEN) || '' }}
 
     - name: Promote build cache

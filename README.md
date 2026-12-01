@@ -37,10 +37,12 @@ build:
       id: build-action
       uses: entrecode/action.build@latest # @v6 if you want to use the WORKING_DIRECTORY
       with:
-        PAT: ${{ secrets.PAT }}
         NAMESPACE: ${{ vars.NAMESPACE }}
         NAME: ${{ vars.NAME }}
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # only if the Dockerfile installs private git dependencies (github:entrecode/...)
+        DEPS_APP_ID: ${{ vars.DEPS_APP_ID }}
+        DEPS_APP_PRIVATE_KEY: ${{ secrets.DEPS_APP_PRIVATE_KEY }}
         ACTION_ENABLE_TESTING: ${{ vars.ACTION_ENABLE_TESTING }}
         LOCAL_TESTING_SECRET: ${{ secrets.LOCAL_TESTING_SECRET }}
         ACTIVATE_DEV_RUNNER: ${{ vars.ACTIVATE_DEV_RUNNER }}
@@ -55,7 +57,7 @@ build:
 
 | Name                    | Type        | Description                                                                                 | Required  | Version      |
 |-------------------------|-------------|---------------------------------------------------------------------------------------------|-----------|--------------|
-| `PAT`                   | String      | Personal Access Token as GitHub secret                                                      | Yes       | latest (v4)  |
+| `PAT`                   | String      | Deprecated and ignored (v30). Tokens come as BuildKit secrets, see below                    | No        | v30          |
 | `NAMESPACE`             | String      | Namespace of the project                                                                    | Yes       | latest (v4)  |
 | `NAME`                  | String      | Name of the project                                                                         | Yes       | latest (v4)  |
 | `GITHUB_TOKEN`          | String      | GITHUB_TOKEN for authentication                                                             | Yes       | latest (v4)  |
@@ -68,10 +70,27 @@ build:
 | `DOCKER_CONTEXT`        | String      | Path to the Docker context, default is `.`                                                  | No        | latest (v15) |
 | `OVERWRITE_BUILD_TASK`  | String      | Overwrite the build task in the Dockerfile, e.g. `build:dev`                                | No        | latest (v17) |
 | `CACHE_SCOPE`           | String      | Overrides the build cache scope, see below. Leave unset unless you know you need it         | No        | v26          |
+| `NPM_TOKEN`             | String      | Token for `npm.pkg.github.com` (BuildKit secret `npm_token`), default is `GITHUB_TOKEN`     | No        | v29          |
+| `DEPS_APP_ID`           | String      | GitHub App for private git dependencies (BuildKit secret `gh_token`)                        | No        | v29          |
+| `DEPS_APP_PRIVATE_KEY`  | String      | Private key of that app                                                                      | No        | v29          |
+| `SENTRY_AUTH_TOKEN`     | String      | Sentry token for the runner build (build arg and BuildKit secret `sentry_auth_token`)       | No        |              |
 
 
 
-`PAT` and `LOCAL_TESTING_SECRET` can be set in GitHub as Action-Secrets.
+`LOCAL_TESTING_SECRET` can be set in GitHub as Action-Secret.
+
+### Tokens in the Dockerfile
+
+`action.build` passes tokens as BuildKit secrets, never as build args. A Dockerfile reads them only in the `RUN` that needs them:
+
+```dockerfile
+# syntax=docker/dockerfile:1
+RUN --mount=type=secret,id=npm_token,env=NPM_TOKEN \
+    --mount=type=secret,id=gh_token,env=GH_TOKEN \
+    ...
+```
+
+A Dockerfile with `ARG PAT` fails the build (v30). Guide: ec.infrastructure `docs/developer-guide/migrating-dockerfiles-off-pat.md`.
 `NAMESPACE`, `NAME`, `ACTION_ENABLE_TESTING`, `ACTIVATE_DEV_RUNNER`, `WORKING_DIRECTORY` can be set in GitHub as Action-Variables.
 
 ## build cache
