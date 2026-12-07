@@ -24,7 +24,7 @@ inputs:
     required: false
     default: 'false'
   SENTRY_AUTH_TOKEN:
-    description: 'Sentry auth token for the runner build (source-map upload), as build-arg and as BuildKit secret sentry_auth_token. Empty = no upload.'
+    description: 'Sentry auth token for the runner build (source-map upload), as BuildKit secret sentry_auth_token. Empty = no upload.'
     required: false
     default: ''
   NPM_TOKEN:
@@ -367,7 +367,6 @@ runs:
         cache-to: ${{ env.CACHE_TO_RUNNER }}
         build-args: |
           BUILD_TASK=${{ inputs.OVERWRITE_BUILD_TASK != 'false' && inputs.OVERWRITE_BUILD_TASK || env.BUILD_TASK }}
-          SENTRY_AUTH_TOKEN=${{ inputs.SENTRY_AUTH_TOKEN }}
         secrets: |
           npm_token=${{ inputs.NPM_TOKEN || inputs.GITHUB_TOKEN }}
           ${{ steps.deps-token.outputs.token != '' && format('gh_token={0}', steps.deps-token.outputs.token) || '' }}
