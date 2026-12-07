@@ -73,7 +73,7 @@ build:
 | `NPM_TOKEN`             | String      | Token for `npm.pkg.github.com` (BuildKit secret `npm_token`), default is `GITHUB_TOKEN`     | No        | v29          |
 | `DEPS_APP_ID`           | String      | GitHub App for private git dependencies (BuildKit secret `gh_token`)                        | No        | v29          |
 | `DEPS_APP_PRIVATE_KEY`  | String      | Private key of that app                                                                      | No        | v29          |
-| `SENTRY_AUTH_TOKEN`     | String      | Sentry token for the runner build (build arg and BuildKit secret `sentry_auth_token`)       | No        |              |
+| `SENTRY_AUTH_TOKEN`     | String      | Sentry token for the runner build (BuildKit secret `sentry_auth_token`)                     | No        |              |
 
 
 
